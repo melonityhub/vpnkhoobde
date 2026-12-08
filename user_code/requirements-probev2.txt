@@ -1,0 +1,3 @@
+# Online SRS requests and legacy probe.py-compatible mobile authentication.
+requests==2.32.5
+cryptography==42.0.8

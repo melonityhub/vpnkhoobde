@@ -3,6 +3,7 @@ import json
 import unittest
 
 from src.expressvpn_tier import decode_jwt_payload, detect_tier
+from user_code.probev2 import analyze_claims, redact
 
 
 class TierDetectionTests(unittest.TestCase):
@@ -82,6 +83,36 @@ class TierDetectionTests(unittest.TestCase):
         payload = {"entitlements": {"xv.t": {"t": 2}}}
         encoded = base64.urlsafe_b64encode(json.dumps(payload).encode()).rstrip(b"=").decode()
         self.assertEqual(payload, decode_jwt_payload(f"a.{encoded}.b"))
+
+    def test_probev2_reports_all_authoritative_tier_fields(self):
+        payload = {
+            "entitlements": {
+                "subscription-123456": json.dumps(
+                    {"xv.t": {"t": 2}, "xv.vpn": {"c": 8}, "tier": "TIER_ADVANCED"}
+                )
+            },
+            "exp": 4102444800,
+        }
+        report = analyze_claims(payload)
+        self.assertEqual("Advanced", report["tier_result"]["tier"])
+        self.assertEqual([2], report["authoritative_fields"]["xv.t.t_values"])
+        self.assertEqual(2, report["entitlement_records"][0]["xv.t.t"])
+        self.assertEqual({"t": 2}, report["entitlement_records"][0]["xv.t"])
+        self.assertTrue(report["entitlement_records"][0]["tier_fields"])
+        self.assertFalse(report["jwt"]["signature_verified"])
+
+    def test_probev2_redacts_credentials_and_identifiers(self):
+        value = {
+            "access_token": "secret-token",
+            "ovpn_password": "secret-password",
+            "subscription_id": "subscription-123456",
+            "tier": "TIER_PRO",
+        }
+        safe = redact(value)
+        self.assertEqual("<redacted>", safe["access_token"])
+        self.assertEqual("<redacted>", safe["ovpn_password"])
+        self.assertNotEqual(value["subscription_id"], safe["subscription_id"])
+        self.assertEqual("TIER_PRO", safe["tier"])
 
 
 if __name__ == "__main__":

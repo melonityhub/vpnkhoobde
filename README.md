@@ -76,6 +76,13 @@ printf '%s\n' '{"entitlements":{"xv.t":{"t":2}}}' | python3 src/expressvpn_tier.
 python3 -m unittest discover -s tests -v
 ```
 
+For a complete probe-style JSON report—including every `xv.t.t`, SDK `tier` field, entitlement record, receipt, and JWT time check—use `user_code/probev2.py`:
+
+```bash
+python3 user_code/probev2.py --input claims.json --show-json
+user_code/setup-probev2.sh  # isolated dependencies for online modes
+```
+
 See the [complete investigation, endpoint evidence, limitations, and corrected implementation](docs/EXPRESSVPN_PLAN_TIER.md).
 
 ## Documentation

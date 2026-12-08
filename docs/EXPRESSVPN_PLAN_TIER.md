@@ -140,6 +140,51 @@ python3 src/expressvpn_tier.py receipt.jwt --json
 
 The JWT mode is explicitly a parser, not a verifier. Do not pass secrets on a command line, commit account data, or save raw credentials/results in this repository.
 
+### Full probe-compatible diagnostic (`probev2.py`)
+
+`user_code/probev2.py` is the single-account diagnostic counterpart to the supplied `probe.py`. It imports the complete verified detector and prints structured JSON containing:
+
+- the final tier, source, raw value, and confidence flag;
+- every `xv.t.t` value and every recursively discovered `tier` field;
+- each entitlement record, its entitlement keys, its full `xv.t` object, and whether `xv.vpn` is present;
+- all receipt items rather than silently selecting `srts[0]`;
+- JWT header and `exp`/`nbf`/`iat` checks, with an explicit warning that decoding does not verify the signature;
+- SRS HTTP metadata, response keys, per-receipt errors, and an aggregate summary.
+
+Credentials and tokens are never printed. Account/subscription identifiers are masked by default, and `--show-json` includes only recursively sanitized claims. Feature-based plan guessing and combo-file/bulk account checking are not supported.
+
+Install the isolated online-mode dependencies and view all options:
+
+```bash
+user_code/setup-probev2.sh
+.tools/probev2-venv/bin/python user_code/probev2.py --help
+```
+
+Offline inspection needs no third-party dependency:
+
+```bash
+python3 user_code/probev2.py --input receipt.jwt
+python3 user_code/probev2.py --input claims.json --show-json
+cat claims.json | python3 user_code/probev2.py --input -
+```
+
+For an already obtained token, keep it in an environment variable rather than a command-line argument:
+
+```bash
+EXPRESSVPN_ACCESS_TOKEN='...' \
+  .tools/probev2-venv/bin/python user_code/probev2.py \
+  --access-token-env EXPRESSVPN_ACCESS_TOKEN
+```
+
+The legacy email flow is available for a single authorized account and prompts for the password without echoing it:
+
+```bash
+.tools/probev2-venv/bin/python user_code/probev2.py \
+  account@example.com --certificate /protected/path/certificate.der
+```
+
+The certificate may be DER, PEM, or base64. Alternatively provide `EXPRESSVPN_CERT_B64` or an uncommitted adjacent `user_code/main.py` containing `CERT_B64`. The old positional password syntax is accepted only for compatibility and emits a warning; the hidden prompt is preferred. No certificate or account secret is included in the repository.
+
 Run the regression suite with:
 
 ```bash
