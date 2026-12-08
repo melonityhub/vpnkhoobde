@@ -142,7 +142,7 @@ The JWT mode is explicitly a parser, not a verifier. Do not pass secrets on a co
 
 ### Full probe-compatible diagnostic (`probev2.py`)
 
-`user_code/probev2.py` is the single-account diagnostic counterpart to the supplied `probe.py`. It imports the complete verified detector and prints structured JSON containing:
+`user_code/probev2.py` is the single-account diagnostic counterpart to the supplied `probe.py`. A byte-for-byte copy of the complete verified detector is placed beside it at `user_code/expressvpn_tier.py`, so both files can be copied into a standalone Windows directory without requiring the repository's `src` package. It prints structured JSON containing:
 
 - the final tier, source, raw value, and confidence flag;
 - every `xv.t.t` value and every recursively discovered `tier` field;
@@ -156,8 +156,13 @@ Credentials and tokens are never printed. Account/subscription identifiers are m
 Install the isolated online-mode dependencies and view all options:
 
 ```bash
+# Linux/macOS repository checkout
 user_code/setup-probev2.sh
 .tools/probev2-venv/bin/python user_code/probev2.py --help
+
+# Windows PowerShell standalone folder
+py -m pip install -r .\requirements-probev2.txt
+py .\probev2.py
 ```
 
 Offline inspection needs no third-party dependency:
@@ -176,14 +181,19 @@ EXPRESSVPN_ACCESS_TOKEN='...' \
   --access-token-env EXPRESSVPN_ACCESS_TOKEN
 ```
 
-The legacy email flow is available for a single authorized account and prompts for the password without echoing it:
+The legacy email flow is available for a single authorized account and prompts for the password without echoing it. Running with no arguments now matches the original probe and prompts for both email and password:
 
 ```bash
+.tools/probev2-venv/bin/python user_code/probev2.py
+
+# Email may alternatively be supplied while the password remains interactive:
 .tools/probev2-venv/bin/python user_code/probev2.py \
   account@example.com --certificate /protected/path/certificate.der
 ```
 
-The certificate may be DER, PEM, or base64. Alternatively provide `EXPRESSVPN_CERT_B64` or an uncommitted adjacent `user_code/main.py` containing `CERT_B64`. The old positional password syntax is accepted only for compatibility and emits a warning; the hidden prompt is preferred. No certificate or account secret is included in the repository.
+For a standalone Windows folder, keep `probev2.py`, `expressvpn_tier.py`, `probe.py` (or `probe_original.py`), and the original uncommitted `main.py` together. The sibling-first imports avoid any dependency on `src` or `user_code` Python packages.
+
+The certificate may be DER, PEM, or base64. Alternatively provide `EXPRESSVPN_CERT_B64` or an adjacent uncommitted `main.py` containing `CERT_B64`. The old positional password syntax is accepted only for compatibility and emits a warning; the hidden prompt is preferred. No certificate or account secret is included in the repository.
 
 Run the regression suite with:
 

@@ -1,8 +1,13 @@
 import base64
+import contextlib
+import io
 import json
+from pathlib import Path
 import unittest
+from unittest import mock
 
 from src.expressvpn_tier import decode_jwt_payload, detect_tier
+import user_code.probev2 as probev2
 from user_code.probev2 import analyze_claims, redact
 
 
@@ -113,6 +118,36 @@ class TierDetectionTests(unittest.TestCase):
         self.assertEqual("<redacted>", safe["ovpn_password"])
         self.assertNotEqual(value["subscription_id"], safe["subscription_id"])
         self.assertEqual("TIER_PRO", safe["tier"])
+
+    def test_probev2_standalone_parser_copy_matches_canonical_source(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(
+            (root / "src" / "expressvpn_tier.py").read_bytes(),
+            (root / "user_code" / "expressvpn_tier.py").read_bytes(),
+        )
+
+    def test_probev2_without_arguments_prompts_like_original_probe(self):
+        def encoded(value):
+            return base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=").decode()
+
+        token = f"{encoded({'alg': 'none'})}.{encoded({'entitlements': {'xv.t': {'t': 2}}})}.sig"
+        srs_body = {"srts": [{"srt": token}]}
+        stdout = io.StringIO()
+        with (
+            mock.patch("builtins.input", return_value="authorized@example.invalid") as email_prompt,
+            mock.patch("user_code.probev2.getpass.getpass", return_value="not-a-real-password") as password_prompt,
+            mock.patch("user_code.probev2.mobile_login", return_value=("test-token", {})),
+            mock.patch(
+                "user_code.probev2.fetch_receipts",
+                return_value=(srs_body, {"status_code": 200, "ok": True}),
+            ),
+            contextlib.redirect_stdout(stdout),
+        ):
+            result = probev2.main([])
+        self.assertEqual(0, result)
+        email_prompt.assert_called_once_with("Email    : ")
+        password_prompt.assert_called_once_with("Password : ")
+        self.assertEqual(["Advanced"], json.loads(stdout.getvalue())["summary"]["tiers"])
 
 
 if __name__ == "__main__":

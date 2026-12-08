@@ -76,7 +76,7 @@ printf '%s\n' '{"entitlements":{"xv.t":{"t":2}}}' | python3 src/expressvpn_tier.
 python3 -m unittest discover -s tests -v
 ```
 
-For a complete probe-style JSON report—including every `xv.t.t`, SDK `tier` field, entitlement record, receipt, and JWT time check—use `user_code/probev2.py`:
+For a complete probe-style JSON report—including every `xv.t.t`, SDK `tier` field, entitlement record, receipt, and JWT time check—use `user_code/probev2.py`. Its complete parser copy is beside it at `user_code/expressvpn_tier.py`, allowing both files to run from a standalone Windows folder:
 
 ```bash
 python3 user_code/probev2.py --input claims.json --show-json

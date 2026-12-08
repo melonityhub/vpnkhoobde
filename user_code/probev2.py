@@ -24,7 +24,6 @@ from __future__ import annotations
 import argparse
 import base64
 import getpass
-import importlib
 import importlib.util
 import json
 import os
@@ -36,12 +35,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-# Allow this file to run directly while reusing the exact verified parser.
-REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+# Prefer the exact parser copied beside probev2.py so the two files can be used
+# as a standalone Windows folder. Fall back to the repository layout for
+# development checkouts.
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
+for import_path in (SCRIPT_DIR, REPO_ROOT):
+    if str(import_path) not in sys.path:
+        sys.path.insert(0, str(import_path))
 
-from src.expressvpn_tier import decode_jwt_payload, detect_tier  # noqa: E402
+try:
+    from expressvpn_tier import decode_jwt_payload, detect_tier  # type: ignore[import-not-found]
+except ModuleNotFoundError:
+    from src.expressvpn_tier import decode_jwt_payload, detect_tier  # noqa: E402
 
 SRS_URL = "https://cp.expressapisv2.net/srs2/subscription_receipts"
 REDACTED = "<redacted>"
@@ -295,6 +301,28 @@ def _load_certificate_b64(path: str | None) -> str:
     )
 
 
+def _load_sibling_probe() -> types.ModuleType:
+    """Load probe_original.py or probe.py from beside this script.
+
+    Loading by path makes the standalone Windows layout independent of Python
+    package names such as ``user_code``.
+    """
+    for filename in ("probe_original.py", "probe.py"):
+        candidate = SCRIPT_DIR / filename
+        if not candidate.is_file():
+            continue
+        spec = importlib.util.spec_from_file_location("probev2_legacy_probe", candidate)
+        if spec is None or spec.loader is None:
+            continue
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        if callable(getattr(module, "mobile_auth", None)):
+            return module
+    raise RuntimeError(
+        "mobile login requires probe_original.py or probe.py beside probev2.py"
+    )
+
+
 def mobile_login(email: str, password: str, certificate: str | None) -> tuple[str, dict[str, Any]]:
     """Reuse the supplied probe's authorized single-account mobile login."""
     cert_b64 = _load_certificate_b64(certificate)
@@ -303,7 +331,7 @@ def mobile_login(email: str, password: str, certificate: str | None) -> tuple[st
     previous = sys.modules.get("main")
     sys.modules["main"] = shim
     try:
-        original = importlib.import_module("user_code.probe_original")
+        original = _load_sibling_probe()
     finally:
         if previous is None:
             sys.modules.pop("main", None)
@@ -387,8 +415,15 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     modes = sum(bool(value) for value in (args.input, args.access_token_env, args.email))
+    if modes == 0:
+        # Match probe.py: running without arguments starts an interactive
+        # single-account check rather than showing an argparse error.
+        args.email = input("Email    : ").strip()
+        if not args.email:
+            parser.error("email cannot be empty")
+        modes = 1
     if modes != 1:
-        parser.error("choose exactly one source: --input, --access-token-env, or email")
+        parser.error("choose only one source: --input, --access-token-env, or email")
 
     output: dict[str, Any] = {
         "probe": "probev2",
@@ -446,7 +481,7 @@ def main(argv: Iterable[str] | None = None) -> int:
                         file=sys.stderr,
                     )
                 else:
-                    password = getpass.getpass("Password: ")
+                    password = getpass.getpass("Password : ")
                 token, credentials = mobile_login(args.email, password, args.certificate)
                 output["mode"] = "online-mobile-login"
                 output["authentication"] = {
