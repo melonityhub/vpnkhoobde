@@ -22,6 +22,11 @@ google_drive/
 *receipt*.jwt
 *entitlements*.json
 combos.txt
+final/output/
+final/etc/
+final/exports/
+final/list/*
+!final/list/bank.txt
 *.log
 __pycache__/
 *.py[cod]

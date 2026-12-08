@@ -85,6 +85,8 @@ user_code/setup-probev2.sh  # isolated dependencies for online modes
 
 See the [complete investigation, endpoint evidence, limitations, and corrected implementation](docs/EXPRESSVPN_PLAN_TIER.md).
 
+A safe standalone offline report generator is also available under [`final/`](final/README.md). It converts authorized JSON exports into a dynamically expanded, tier-aware CSV sorted by remaining days; it deliberately does not perform bulk credential validation or extract VPN credentials.
+
 ## Documentation
 
 - [ExpressVPN 13.1.0 plan-tier investigation and corrected parser](docs/EXPRESSVPN_PLAN_TIER.md)

@@ -1,0 +1,4 @@
+# One authorized local export path per line, relative to this file.
+# JSON objects may also be placed directly on a line.
+# Example:
+# ..\exports\account-response.json
