@@ -22,6 +22,10 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_CONFIG_PATH = SCRIPT_DIR / "config.default.json"
 REDACTED = "<redacted>"
 
+
+class InputCancelled(Exception):
+    """Raised when the operator cancels an interactive prompt with Ctrl+C."""
+
 DEFAULT_DESCRIPTIONS = {
     "source_file": "Local authorized export that produced this row",
     "source_index": "Record index inside the source export",
@@ -511,12 +515,29 @@ def parse_export(path: Path) -> list[Mapping[str, Any]]:
     raise ValueError(f"{path}: expected a JSON object, array of objects, or JSONL")
 
 
+def looks_like_credential_line(line: str) -> bool:
+    """Recognize main.py combo formats without retaining or printing secrets."""
+    lowered = line.lstrip().lower()
+    if re.match(r"^(?:\d+\s*[.)\-:]\s*)?(?:email|user|username|login|pass|password|passwd|pwd)\s*:", lowered):
+        return True
+    if ":" in line:
+        left, _ = line.split(":", 1)
+        if "@" in left and not any(separator in left for separator in ("/", "\\")):
+            return True
+    return False
+
+
 def load_bank(bank_path: Path) -> list[tuple[str, Mapping[str, Any]]]:
     loaded: list[tuple[str, Mapping[str, Any]]] = []
     for line_number, raw_line in enumerate(bank_path.read_text(encoding="utf-8-sig").splitlines(), 1):
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
+        if looks_like_credential_line(line):
+            raise ValueError(
+                f"{bank_path}:{line_number}: credential/combo input detected; "
+                "this offline analyzer accepts authorized JSON export paths or inline JSON only"
+            )
         if line.startswith("{"):
             try:
                 value = json.loads(line)
@@ -570,6 +591,9 @@ def prompt_line(label: str, default: str = "") -> str:
     suffix = f" [{default}]" if default else ""
     try:
         selected = input(f"{label}{suffix}: ").strip()
+    except KeyboardInterrupt as exc:
+        print()
+        raise InputCancelled from exc
     except EOFError:
         selected = ""
     return selected or default
@@ -696,20 +720,32 @@ def main(argv: list[str] | None = None) -> int:
         banner()
         while True:
             print_menu()
-            choice = prompt_line("Choice")
-            print()
-            if choice == "1":
-                run_single(config, output_dir, etc_dir)
-            elif choice == "2":
-                run_list(config, list_dir, output_dir, etc_dir)
-            elif choice == "3":
-                show_configuration(config, config_path)
-            elif choice == "4":
+            try:
+                choice = prompt_line("Choice")
+            except InputCancelled:
                 print(f"{COLOR_CYAN}Goodbye.{COLOR_RESET}")
-                return 0
-            else:
-                print(f"{COLOR_RED}Invalid choice.{COLOR_RESET}")
+                return 130
             print()
+            try:
+                if choice == "1":
+                    run_single(config, output_dir, etc_dir)
+                elif choice == "2":
+                    run_list(config, list_dir, output_dir, etc_dir)
+                elif choice == "3":
+                    show_configuration(config, config_path)
+                elif choice == "4":
+                    print(f"{COLOR_CYAN}Goodbye.{COLOR_RESET}")
+                    return 0
+                else:
+                    print(f"{COLOR_RED}Invalid choice.{COLOR_RESET}")
+            except InputCancelled:
+                print(f"{COLOR_DIM}Operation cancelled; returning to menu.{COLOR_RESET}")
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                print(f"{COLOR_RED}Error: {exc}{COLOR_RESET}")
+            print()
+    except InputCancelled:
+        print(f"{COLOR_CYAN}Cancelled.{COLOR_RESET}")
+        return 130
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"{COLOR_RED}Error: {exc}{COLOR_RESET}", file=sys.stderr)
         return 1

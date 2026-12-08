@@ -32,7 +32,7 @@ final/
 
 ## Input format
 
-`list/bank.txt` is not a combo/password list. Each non-comment line must be one of:
+`list/bank.txt` is not a combo/password list. Formats such as `email:password`, `Email:...`, `User:...`, and `Pass:...` are detected and rejected without echoing the credential value. Each non-comment line must instead be one of:
 
 1. a path to an authorized JSON/JSONL export; or
 2. an inline JSON object.
@@ -75,7 +75,7 @@ The no-argument interface mirrors the original application's banner/menu style w
 [4]  Exit
 ```
 
-Choose `2`, then this prompt appears:
+Choose `2`, then this prompt appears. Pressing Ctrl+C at an operation prompt now cancels that operation cleanly and returns to the menu instead of showing a Python traceback:
 
 ```text
 Input list [bank.txt]:

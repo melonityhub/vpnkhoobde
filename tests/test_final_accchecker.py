@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from final.accchecker import analyze_record, load_config, main
+from final.accchecker import analyze_record, load_bank, load_config, looks_like_credential_line, main
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +65,32 @@ class FinalAccountReportTests(unittest.TestCase):
         self.assertEqual("future-value", row["raw.new_api_field"])
         self.assertEqual("<redacted>", row["raw.access_token"])
         self.assertEqual("<redacted>", row["raw.entitlements.sub.nested_password"])
+
+    def test_combo_inputs_are_rejected_without_echoing_credentials(self):
+        self.assertTrue(looks_like_credential_line("Email:person@example.invalid"))
+        self.assertTrue(looks_like_credential_line("person@example.invalid:not-a-real-password"))
+        with tempfile.TemporaryDirectory() as directory:
+            bank = Path(directory) / "bank.txt"
+            bank.write_text("person@example.invalid:not-a-real-password\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "credential/combo input detected") as context:
+                load_bank(bank)
+            self.assertNotIn("not-a-real-password", str(context.exception))
+
+    def test_ctrl_c_at_operation_prompt_returns_to_menu(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = dict(DEFAULT_CONFIG)
+            config.update({"input_list_dir": "list", "output_dir": "output", "etc_dir": "etc"})
+            config_path = root / "config.json"
+            config_path.write_text(json.dumps(config), encoding="utf-8")
+            stdout = __import__("io").StringIO()
+            with (
+                mock.patch("builtins.input", side_effect=["1", KeyboardInterrupt, "4"]),
+                mock.patch("sys.stdout", stdout),
+            ):
+                result = main(["--config", str(config_path)])
+            self.assertEqual(0, result)
+            self.assertIn("Operation cancelled", stdout.getvalue())
 
     def test_cli_defaults_to_bank_and_sorts_csv_by_days_left(self):
         with tempfile.TemporaryDirectory() as directory:
