@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Keep REA's Apktool integration deterministic and independent of host PATH.
+export JAVA_HOME="$ROOT/.tools/java"
+export REA_APKTOOL_COMMAND="$ROOT/bin/apktool"
+export PATH="$ROOT/.tools/java/bin:$ROOT/bin:$PATH"
+exec "$ROOT/node_modules/node/bin/node" \
+  "$ROOT/node_modules/rea-agents/scripts/rea.mjs" "$@"

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+JAVA="$ROOT/.tools/java/bin/java"
+JAR="$ROOT/.tools/apktool/apktool.jar"
+[[ -x "$JAVA" ]] || { echo "Java is missing; run: npm run setup" >&2; exit 127; }
+[[ -f "$JAR" ]] || { echo "Apktool is missing; run: npm run setup" >&2; exit 127; }
+exec "$JAVA" -jar "$JAR" "$@"

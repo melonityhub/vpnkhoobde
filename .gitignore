@@ -1,0 +1,33 @@
+# Reproducibly downloaded by scripts/setup-tools.sh
+.tools/
+node_modules/
+
+# Reverse-engineering inputs and generated output can be large or sensitive.
+workspace/
+output/
+google_drive/
+*.apk
+*.apks
+*.aab
+*.dex
+*.jar
+*.keystore
+*.jks
+
+# Local environment, credentials, captured account data, and logs
+.env
+.env.*
+!.env.example
+*credentials*.json
+*receipt*.jwt
+*entitlements*.json
+combos.txt
+final/output/
+final/etc/
+final/exports/
+final/list/*
+!final/list/bank.txt
+*.log
+__pycache__/
+*.py[cod]
+.DS_Store

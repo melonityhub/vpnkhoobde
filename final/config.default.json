@@ -1,0 +1,48 @@
+{
+  "input_list_dir": "list",
+  "default_input_list": "bank.txt",
+  "output_dir": "output",
+  "etc_dir": "etc",
+  "output_filename_prefix": "accounts",
+  "two_header_rows": true,
+  "include_dynamic_fields": true,
+  "include_sanitized_raw_json": false,
+  "sort_by": "days_left",
+  "sort_descending": true,
+  "mask_identifiers": true,
+  "redact_sensitive_values": true,
+  "sensitive_key_fragments": [
+    "password",
+    "passwd",
+    "access_token",
+    "refresh_token",
+    "authorization",
+    "credential",
+    "ovpn_",
+    "pptp_",
+    "private_key",
+    "secret"
+  ],
+  "tier_precedence": [
+    "xv.t.t",
+    "subscription.tier",
+    "explicit_plan",
+    "legacy_feature_heuristic"
+  ],
+  "entitlement_integer_mapping": {
+    "0": "Freemium",
+    "1": "Basic",
+    "2": "Advanced",
+    "3": "Pro"
+  },
+  "sdk_tier_mapping": {
+    "TIER_BASIC": "Basic",
+    "BASIC": "Basic",
+    "TIER_ADVANCED": "Advanced",
+    "ADVANCED": "Advanced",
+    "TIER_PRO": "Pro",
+    "PRO": "Pro",
+    "TIER_FREEMIUM": "Freemium",
+    "FREEMIUM": "Freemium"
+  }
+}
