@@ -557,12 +557,38 @@ def resolve_inside(base: Path, configured: str) -> Path:
     return path if path.is_absolute() else base / path
 
 
-def prompt_bank(default_name: str) -> str:
+COLOR_RESET = "\033[0m"
+COLOR_RED = "\033[31m"
+COLOR_GREEN = "\033[32m"
+COLOR_CYAN = "\033[36m"
+COLOR_PURPLE = "\033[35m"
+COLOR_BOLD = "\033[1m"
+COLOR_DIM = "\033[2m"
+
+
+def prompt_line(label: str, default: str = "") -> str:
+    suffix = f" [{default}]" if default else ""
     try:
-        selected = input(f"Input list [{default_name}]: ").strip()
+        selected = input(f"{label}{suffix}: ").strip()
     except EOFError:
         selected = ""
-    return selected or default_name
+    return selected or default
+
+
+def banner() -> None:
+    print(f"{COLOR_CYAN}{COLOR_BOLD}", end="")
+    print("  ╔══════════════════════════════════════════════════╗")
+    print("  ║   ExpressVPN Authorized Export Analyzer          ║")
+    print(f"  ║   {COLOR_RESET}{COLOR_PURPLE}{'offline · tier-aware · dynamic CSV':<44}{COLOR_RESET}{COLOR_CYAN}{COLOR_BOLD}║")
+    print("  ╚══════════════════════════════════════════════════╝")
+    print(COLOR_RESET)
+
+
+def print_menu() -> None:
+    print(f"  {COLOR_CYAN}[1]{COLOR_RESET}  Analyze Single JSON Export")
+    print(f"  {COLOR_CYAN}[2]{COLOR_RESET}  Analyze Export List")
+    print(f"  {COLOR_CYAN}[3]{COLOR_RESET}  Show Configuration / Tier Mapping")
+    print(f"  {COLOR_CYAN}[4]{COLOR_RESET}  Exit\n")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -571,6 +597,83 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--input-list", help="filename inside configured list directory")
     parser.add_argument("--non-interactive", action="store_true", help="use default bank.txt without prompting")
     return parser
+
+
+def write_report(
+    exports: list[tuple[str, Mapping[str, Any]]],
+    config: Mapping[str, Any],
+    output_dir: Path,
+    etc_dir: Path,
+) -> Path:
+    rows = [
+        analyze_record(payload, source, index, config)
+        for index, (source, payload) in enumerate(exports, 1)
+    ]
+    sort_key = str(config.get("sort_by", "days_left"))
+    descending = bool(config.get("sort_descending", True))
+    rows.sort(
+        key=lambda row: (
+            isinstance(row.get(sort_key), (int, float)),
+            row.get(sort_key) if isinstance(row.get(sort_key), (int, float)) else -1,
+        ),
+        reverse=descending,
+    )
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    prefix = str(config.get("output_filename_prefix", "accounts"))
+    output_path = output_dir / f"{prefix}-{stamp}.csv"
+    write_csv(output_path, rows, config)
+    print(f"  {COLOR_GREEN}✔ Loaded records : {len(rows)}{COLOR_RESET}")
+    print(f"  {COLOR_GREEN}✔ CSV output     : {output_path}{COLOR_RESET}")
+    print(f"  Sorted by      : {sort_key} ({'descending' if descending else 'ascending'})")
+    print(f"  Etc directory  : {etc_dir}")
+    return output_path
+
+
+def show_configuration(config: Mapping[str, Any], config_path: Path) -> None:
+    print(f"{COLOR_BOLD}{COLOR_CYAN}  Configuration{COLOR_RESET}")
+    print(f"  File            : {config_path}")
+    print(f"  Default list    : {config['input_list_dir']}/{config['default_input_list']}")
+    print(f"  Output          : {config['output_dir']}")
+    print(f"  Sort            : {config.get('sort_by', 'days_left')} "
+          f"({'descending' if config.get('sort_descending', True) else 'ascending'})")
+    print(f"  Tier precedence : {' → '.join(config['tier_precedence'])}")
+    print("  xv.t.t mapping  : " + ", ".join(
+        f"{key}={value}" for key, value in config["entitlement_integer_mapping"].items()
+    ))
+    print(f"  Sensitive data  : {COLOR_GREEN}redacted{COLOR_RESET}")
+    print(f"  Network access  : {COLOR_GREEN}disabled (offline exports only){COLOR_RESET}")
+
+
+def run_single(
+    config: Mapping[str, Any], output_dir: Path, etc_dir: Path
+) -> int:
+    selected = prompt_line("JSON export path")
+    if not selected:
+        print(f"{COLOR_RED}No export selected.{COLOR_RESET}")
+        return 1
+    source = Path(selected).expanduser().resolve()
+    if not source.is_file():
+        print(f"{COLOR_RED}Export not found: {source}{COLOR_RESET}")
+        return 1
+    exports = [(str(source), record) for record in parse_export(source)]
+    write_report(exports, config, output_dir, etc_dir)
+    return 0
+
+
+def run_list(
+    config: Mapping[str, Any], list_dir: Path, output_dir: Path, etc_dir: Path,
+    selected: str | None = None,
+) -> int:
+    default_name = str(config["default_input_list"])
+    selected = selected or prompt_line("Input list", default_name)
+    bank_path = Path(selected)
+    if not bank_path.is_absolute():
+        bank_path = list_dir / bank_path
+    if not bank_path.is_file():
+        print(f"{COLOR_RED}Input list not found: {bank_path}{COLOR_RESET}")
+        return 1
+    write_report(load_bank(bank_path), config, output_dir, etc_dir)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -586,40 +689,29 @@ def main(argv: list[str] | None = None) -> int:
         output_dir.mkdir(parents=True, exist_ok=True)
         etc_dir.mkdir(parents=True, exist_ok=True)
 
-        default_name = str(config["default_input_list"])
-        selected = args.input_list or (default_name if args.non_interactive else prompt_bank(default_name))
-        bank_path = Path(selected)
-        if not bank_path.is_absolute():
-            bank_path = list_dir / bank_path
-        if not bank_path.is_file():
-            raise FileNotFoundError(f"input list not found: {bank_path}")
+        if args.non_interactive or args.input_list:
+            selected = args.input_list or str(config["default_input_list"])
+            return run_list(config, list_dir, output_dir, etc_dir, selected)
 
-        exports = load_bank(bank_path)
-        rows = [
-            analyze_record(payload, source, index, config)
-            for index, (source, payload) in enumerate(exports, 1)
-        ]
-        sort_key = str(config.get("sort_by", "days_left"))
-        descending = bool(config.get("sort_descending", True))
-        rows.sort(
-            key=lambda row: (
-                isinstance(row.get(sort_key), (int, float)),
-                row.get(sort_key) if isinstance(row.get(sort_key), (int, float)) else -1,
-            ),
-            reverse=descending,
-        )
-
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        prefix = str(config.get("output_filename_prefix", "accounts"))
-        output_path = output_dir / f"{prefix}-{stamp}.csv"
-        write_csv(output_path, rows, config)
-        print(f"Loaded records : {len(rows)}")
-        print(f"CSV output     : {output_path}")
-        print(f"Sorted by      : {sort_key} ({'descending' if descending else 'ascending'})")
-        print(f"Etc directory  : {etc_dir}")
-        return 0
+        banner()
+        while True:
+            print_menu()
+            choice = prompt_line("Choice")
+            print()
+            if choice == "1":
+                run_single(config, output_dir, etc_dir)
+            elif choice == "2":
+                run_list(config, list_dir, output_dir, etc_dir)
+            elif choice == "3":
+                show_configuration(config, config_path)
+            elif choice == "4":
+                print(f"{COLOR_CYAN}Goodbye.{COLOR_RESET}")
+                return 0
+            else:
+                print(f"{COLOR_RED}Invalid choice.{COLOR_RESET}")
+            print()
     except (OSError, ValueError, json.JSONDecodeError) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        print(f"{COLOR_RED}Error: {exc}{COLOR_RESET}", file=sys.stderr)
         return 1
 
 

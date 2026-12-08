@@ -66,13 +66,22 @@ cd final
 python3 accchecker.py
 ```
 
-At the prompt:
+The no-argument interface mirrors the original application's banner/menu style while keeping operations offline and authorized:
+
+```text
+[1]  Analyze Single JSON Export
+[2]  Analyze Export List
+[3]  Show Configuration / Tier Mapping
+[4]  Exit
+```
+
+Choose `2`, then this prompt appears:
 
 ```text
 Input list [bank.txt]:
 ```
 
-Press Enter to select `final/list/bank.txt`, or type another filename located in the configured list directory.
+Press Enter to select `final/list/bank.txt`, or type another filename located in the configured list directory. Option `1` analyzes one local JSON/JSONL export, and option `3` displays the active paths, sort order, tier precedence, mappings, redaction status, and offline-network status.
 
 Non-interactive default execution:
 

@@ -94,10 +94,13 @@ class FinalAccountReportTests(unittest.TestCase):
             )
             (root / "list" / "bank.txt").write_text("later.json\nsooner.json\n", encoding="utf-8")
 
-            with mock.patch("builtins.input", return_value="") as prompt:
+            with mock.patch("builtins.input", side_effect=["2", "", "4"]) as prompt:
                 result = main(["--config", str(config_path)])
             self.assertEqual(0, result)
-            prompt.assert_called_once_with("Input list [bank.txt]: ")
+            self.assertEqual(
+                [mock.call("Choice: "), mock.call("Input list [bank.txt]: "), mock.call("Choice: ")],
+                prompt.call_args_list,
+            )
             csv_path = next((root / "output").glob("test-*.csv"))
             with csv_path.open(encoding="utf-8-sig", newline="") as handle:
                 rows = list(csv.reader(handle))
