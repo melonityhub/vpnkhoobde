@@ -1,0 +1,88 @@
+import base64
+import json
+import unittest
+
+from src.expressvpn_tier import decode_jwt_payload, detect_tier
+
+
+class TierDetectionTests(unittest.TestCase):
+    def test_verified_entitlement_integer_mapping(self):
+        expected = {0: "Freemium", 1: "Basic", 2: "Advanced", 3: "Pro"}
+        for value, label in expected.items():
+            with self.subTest(value=value):
+                result = detect_tier({"entitlements": {"xv.t": {"t": value}}})
+                self.assertEqual(label, result.tier)
+                self.assertEqual("xv.t.t", result.source)
+                self.assertTrue(result.authoritative)
+
+    def test_subscription_id_selects_serialized_entitlement_record(self):
+        payload = {
+            "sub-basic": json.dumps({"xv.t": {"t": 1}, "xv.vpn": {"c": 5}}),
+            "sub-pro": json.dumps({"xv.t": {"t": 3}, "xv.vpn": {"c": 14}}),
+        }
+        self.assertEqual("Pro", detect_tier(payload, "sub-pro").tier)
+
+    def test_multiple_records_require_subscription_id(self):
+        payload = {
+            "one": json.dumps({"xv.t": {"t": 1}}),
+            "two": json.dumps({"xv.t": {"t": 2}}),
+        }
+        result = detect_tier(payload)
+        self.assertIsNone(result.tier)
+        self.assertIn("multiple tiers", result.detail)
+
+    def test_app_freemium_fallback_requires_vpn(self):
+        payload = {
+            "other": json.dumps({"xv.t": {"t": 0}, "xv.vpn": {"c": 1}}),
+        }
+        result = detect_tier(payload, "missing")
+        self.assertEqual("Freemium", result.tier)
+        self.assertEqual("xv.t.t+fallback-xv.vpn", result.source)
+
+    def test_no_freemium_fallback_without_vpn(self):
+        payload = {"other": json.dumps({"xv.t": {"t": 0}})}
+        self.assertIsNone(detect_tier(payload, "missing").tier)
+
+    def test_sdk_tier_names(self):
+        for raw, expected in [
+            ("TIER_BASIC", "Basic"),
+            ("TIER_ADVANCED", "Advanced"),
+            ("TIER_PRO", "Pro"),
+            ("TIER_FREEMIUM", "Freemium"),
+        ]:
+            with self.subTest(raw=raw):
+                result = detect_tier({"subscription": {"id": "s", "tier": raw}})
+                self.assertEqual(expected, result.tier)
+                self.assertEqual("subscription.tier", result.source)
+
+    def test_feature_combinations_are_not_used_as_tier_evidence(self):
+        result = detect_tier(
+            {
+                "entitlements": {
+                    "xv.vpn": {},
+                    "xv.blk.trks": {},
+                    "xv.keys": {},
+                    "xv.dip": {},
+                }
+            }
+        )
+        self.assertIsNone(result.tier)
+        self.assertFalse(result.authoritative)
+
+    def test_unknown_integer_is_not_guessed(self):
+        result = detect_tier({"xv.t": {"t": 99}})
+        self.assertIsNone(result.tier)
+        self.assertTrue(result.authoritative)
+        self.assertEqual(99, result.raw_value)
+
+    def test_bool_is_not_accepted_as_integer_one(self):
+        self.assertIsNone(detect_tier({"xv.t": {"t": True}}).tier)
+
+    def test_decodes_jwt_payload_for_parsing_only(self):
+        payload = {"entitlements": {"xv.t": {"t": 2}}}
+        encoded = base64.urlsafe_b64encode(json.dumps(payload).encode()).rstrip(b"=").decode()
+        self.assertEqual(payload, decode_jwt_payload(f"a.{encoded}.b"))
+
+
+if __name__ == "__main__":
+    unittest.main()

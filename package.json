@@ -1,0 +1,19 @@
+{
+  "name": "vpnkhoobde-re-toolkit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reproducible local REA and Apktool reverse-engineering toolkit",
+  "engines": {
+    "npm": ">=10"
+  },
+  "scripts": {
+    "setup": "bash scripts/setup-tools.sh",
+    "doctor": "bash scripts/doctor.sh",
+    "rea": "bin/rea",
+    "apktool": "bin/apktool"
+  },
+  "devDependencies": {
+    "node": "22.23.4",
+    "rea-agents": "7.0.0"
+  }
+}
